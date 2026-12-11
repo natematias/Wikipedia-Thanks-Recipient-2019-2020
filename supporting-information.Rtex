@@ -1,0 +1,722 @@
+\documentclass[9pt,twoside,lineno]{pnas-new}
+% Use the lineno option to display guide line numbers if required.
+
+\templatetype{pnassupportinginfo}
+\begin{document}
+
+\title{Thanking peers sustains volunteer participation in public goods: parallel field experiments in four Wikipedia language communities}
+
+\author{J. Nathan Matias, Julia Kamin, Reem Al-Kashif, Wanqing Psyche He, Max Klein, Eric Pennington}
+
+\correspondingauthor{\textsuperscript{*}To whom correspondence should be addressed. E-mail: nathan.matias@cornell.edu}
+
+% Load results written by osf-submission/code/04_final_analysis.R
+<<init, echo=FALSE>>=
+load("data/final-results.RData")
+n <- function(x) formatC(x, format = "d", big.mark = "{,}")
+f <- function(x, d = 1) formatC(x, format = "f", digits = d)
+pv <- function(x) if (x < 0.001) "<0.001" else formatC(x, format = "f", digits = 3)
+pr <- final$prereg
+pr.ths <- pr[pr$outcome == "thanks sent", ]; pr.ret <- pr[pr$outcome == "retention", ]
+pr.lab <- pr[pr$outcome == "labor hours per day, post minus pre", ]; pr.man <- pr[pr$outcome == "remembered receiving thanks", ]
+cnt <- final$counts; fl <- final$flow
+pairs.gdpr <- fl$pairs.removed[fl$step == "GDPR data-deletion requests"]
+pairs.thanker <- fl$pairs.removed[fl$step == "Volunteer thankers"]
+bal <- final$balance; b.lab <- bal[1, ]; b.ths <- bal[2, ]
+sw <- final$stepwise; sg <- final$subgroup.results
+thanked <- tapply(final$strata$thanked, final$strata$lang, sum)
+dg <- final$diagnostics; d.ths <- dg[1, ]; d.lab <- dg[2:4, ]
+pct <- function(x) paste0(f(100 * x), "\\%")
+lst <- function(x) paste0(paste(x[-length(x)], collapse = ", "), ", and ", x[length(x)])
+# Second-generation thanks and spillover
+td <- final$thanks.distribution; sgs <- final$second.gen.sent; sgr <- final$second.gen.received
+com <- final$community; ex <- final$exposure; sp <- final$spillover.itt
+td.tot <- colSums(td[td$by == "lang", c("first.gen.received", "second.gen.treated", "second.gen.control")])
+g <- function(tab, l, s, col) tab[[col]][tab$lang == l & tab$sender == s]
+ctrl.n <- tapply(final$strata$participants / 2, final$strata$lang, sum)
+reach <- function(l) g(sgr, l, "treated", "controls.reached")
+reach.pct <- function(l) 100 * reach(l) / ctrl.n[[l]]
+all.sg <- sgr[sgr$lang == "all", ]
+sg.total <- sum(all.sg$total); sg.other <- sum(all.sg$to.other); sg.part <- sg.total - sg.other
+sg.to.treated <- sum(all.sg$to.treated)
+cm <- function(l, col) com[[col]][com$lang == l]
+ex.rate <- function(grp) ex$pct.sent.any[ex$group == grp]
+sp.rd <- sp$rd.pp; sp.gain <- 100 * (sp.rd[2] / sp.rd[1] - 1)
+lang.name <- c(ar = "Arabic", de = "German", fa = "Persian", pl = "Polish")
+rng <- function(o, d = 1, u = "") {
+  r <- formatC(range(sw$effect[sw$outcome == o]), format = "f", digits = d, flag = "+")
+  sprintf("$%s$%s to $%s$%s", r[1], u, r[2], u)
+}
+# Table rows: one row per outcome within each group of results (column `sample`)
+est.lab <- c("retention" = "Paired DiM", "thanks sent" = "NegBin", "labor hours per day" = "Tweedie GLMM")
+out.lab <- c("retention" = "Two-week retention", "thanks sent" = "Thanks sent", "labor hours per day" = "Labor hours per day")
+pt <- function(x) if (x < 0.001) "$<$0.001" else formatC(x, format = "f", digits = 3)
+eff <- function(r) {
+  pp <- r$effect.unit == "pp"; d <- if (pp) 2 else 1; u <- if (pp) " pp" else "\\%"
+  sprintf("$%s$%s & [$%s$, $%s$]", formatC(r$effect, format = "f", digits = d, flag = "+"), u,
+          f(r$effect.lo, d), f(r$effect.hi, d))
+}
+itt_rows <- function(res, groups) {
+  for (g in names(groups)) {
+    R <- res[res$sample == g, ]
+    for (i in seq_len(nrow(R))) {
+      r <- R[i, ]
+      cat(sprintf("%s & %s & %s & %s & %s & %s & %s \\\\\n", if (i == 1) groups[[g]] else "", out.lab[[r$outcome]],
+                  est.lab[[r$outcome]], n(r$n), eff(r), pt(r$p), pt(r$p.holm)))
+    }
+    if (g != tail(names(groups), 1)) cat("\\addlinespace\n")
+  }
+}
+@
+
+
+
+\begin{document}
+
+
+%% Comment out or remove this line before generating final copy for submission; this will also remove the warning re: "Consecutive odd pages found".
+% \instructionspage
+
+\fancyhead{}% Clear line-count headers from pnas-new.cls
+\maketitle
+
+
+
+
+%% Adds the main heading for the SI text. Comment out this line if you do not have any supporting information text.
+\SItext
+In the main text (Table~2), we report the intent-to-treat (ITT) effects of assignment to receive a private thank-you message from a peer volunteer across three outcomes: assignment to receive thanks increased the daily labor hours that Wikipedia contributors devoted to the project, whereas the positive point estimates for two-week retention and thanks sent to others did not reach statistical significance after Holm adjustment for multiple comparisons. This Supporting Information documents the full results, robustness checks, diagnostics, and descriptive analyses behind those findings.
+
+We begin with the pre-registered ITT estimates and details of the post-study survey, followed by the community consent process tailored to each Wikipedia edition's governance structure and the cross-language implementation choices that shaped sample sizes and subgroup allocation. Next, we present internal-validity checks (classifier performance, randomization balance, and sensitivity to participant exclusions), extended ITT estimates by experience level and language, and simulation-based residual diagnostics for the labor-hours and thanks-sent models. We then detail our labor-hours modeling choices alongside alternative specifications and an edit-count sensitivity analysis, and close with descriptive and spillover analyses of second-generation (``pay-it-forward'') thanks. Figure~\ref{fig:eligibility-pl} summarizes the study design, showing the per-language eligibility and matching steps for Polish Wikipedia in panel~(a) and the pooled CONSORT-style participant flow from randomization through outcome measurement in panel~(b).
+
+
+% -------------------------------------------------------------------------------------------------------------------
+\section*{Pre-Registered Results}
+
+\subsection*{Summary of Pre-Registered Results}
+Table~\ref{table:preregresults} reports the intent-to-treat (ITT) estimates for the three confirmatory outcomes as specified in the pre-registration, estimated on the analysis sample of $\Sexpr{n(pr.ths$n)}$ participants: the effect of being assigned to receive thanks on (1) the number of thanks subsequently sent to other editors, (2) two-week retention on Wikipedia, and (3) the change in labor hours per day from the pre-treatment to the post-treatment period among newcomers, the subgroup for which labor hours was pre-registered as a primary outcome. Row (4) is the manipulation check, which tests whether treated participants recalled receiving thanks in a follow-up survey. The $p$-values for (1)--(3) are Holm-adjusted together; the manipulation check is not adjusted. The estimates in rows (1), (2), and (4) are identical to those in the main text (Table~2); the Holm-adjusted $p$-values for (1) and (2) differ from Table~2 because the adjustment family here contains the pre-registered labor-hours outcome. For labor hours, the main text departs from the pre-registered difference in means and reports a Tweedie generalized linear mixed model for all participants (see \textit{Diagnostics of Residuals for Models of Labor Hours and Thanks Sent} and \textit{Reliably Estimating the Effect on Labor Hours}). Under the pre-registered specification, the estimated change among newcomers was $\Sexpr{f(pr.lab$est, 4)}$ hours per day (about $\Sexpr{f(60 * pr.lab$est, 2)}$ minutes; \textit{p}$=\Sexpr{pv(pr.lab$p)}$, Holm-adjusted \textit{p}$=\Sexpr{pv(pr.lab$p.holm)}$).
+
+\subsection*{Post-Study Survey}
+% Response timing: audit/2026-10-10-wave1/survey_timing.py (links the raw survey export, which is not public, to the
+% analysis sample; prints aggregates only).
+The manipulation check (main text, Table~2; Table~\ref{table:preregresults}, row 4) appeared as the final item of a brief post-study survey. Invitations were sent simultaneously to both members of a matched pair, restricted to pairs whose treated member had actually been thanked; all $\Sexpr{n(final$counts$surveyed.treated + final$counts$surveyed.control)}$ survey completers in the analysis sample ($\Sexpr{n(final$counts$surveyed.treated)}$ treated, $\Sexpr{n(final$counts$surveyed.control)}$ control) come from these pairs. Delivered via each participant's user talk page, the invitation asked whether they would complete ``a 5 minute survey for academic research that could help us improve Wikipedia'' about their editing experience, without mentioning thanks. Opening items asked about editing experience and perceptions of the Wikipedia community; we had pre-registered hypotheses for these items but withdrew them given the low response rate (main-text Methods). The closing item asked: ``When was the most recent time you received thanks from another editor on Wikipedia for one of your edits?'' (``Within the last week''; ``Within the last month''; ``Within the last three months''; ``More than three months ago''; ``I cannot recall ever receiving a thanks from another editor''). Following the original analysis, we coded the first three options as recalling thanks; $\Sexpr{n(final$manipulation$n)}$ of the $\Sexpr{n(final$counts$surveyed.treated + final$counts$surveyed.control)}$ completers answered this question.
+
+We linked 755 of those $\Sexpr{n(final$manipulation$n)}$ respondents to the timestamp when the treated member of their pair received thanks---the common start of both pair members' outcome windows. Responses arrived a median of 44.0 days after thanking (44.5 days for control, 43.7 days for treated). Nearly all linked responses (750 of 755, or 99.3\%) were submitted at least 41.75 days after thanking, and 605 (80.1\%) fell after the 42-day outcome window had closed according to the survey platform's timestamps. Most of the remaining responses were recorded within the final six hours of the window, and because the survey export does not record a time zone, their exact position relative to window closure is uncertain by several hours; only five responses (0.7\%) arrived noticeably earlier, the earliest at 22.5 days. The survey therefore reached participants at or after the close of their outcome windows and could not have prompted recall during outcome measurement---except possibly in its final hours, when identical invitation timing ensured both arms were treated alike.
+
+
+% -------------------------------------------------------------------------------------------------------------------
+\section*{Community Consent and Governance}
+The main-text Methods notes that the relevant governance entities for each language Wikipedia consented to participate. Each Wikipedia language community has its own governance structure, and in consultation with our community liaisons, we tailored the consent process to each community's organizational form. The single common step across all four communities was a public description of the research design on the language-specific \emph{Village Pump}, the standing forum where Wikipedians discuss community-affecting proposals, together with an invitation for feedback before the experiment.\footnote{Public research descriptions: \url{https://meta.wikimedia.org/wiki/Research:Testing_capacity_of_expressions_of_gratitude_to_enhance_experience_and_motivation_of_editors} and \url{https://citizensandtech.org/research/how-do-wikipedians-thank-each-other/}.} Beyond this Village Pump consultation, additional consent procedures differed by community. Polish Wikipedia is the most centrally organized of the four communities, with a non-profit chapter recognized by the Wikimedia Affiliations Committee; the board of the Polish Wikimedia Chapter voted to support the study. In German Wikipedia, governance is shared between elected community representatives and the Wikimedia Deutschland chapter; the chapter did not hold a formal vote but supported the study through the two German liaisons, who were chapter employees. In Arabic Wikipedia, where governance operates primarily through multiple user groups recognized by the Affiliations Committee rather than a single chapter, our Arabic liaison consulted members of these user groups for feedback. In Persian Wikipedia, no chapter or user group with a formal consent role was active during the study period; consent was therefore obtained through the Village Pump consultation alone. Only Polish involved a formal board vote; the three other communities followed the consent process their liaisons judged most appropriate for their community.
+
+
+% -------------------------------------------------------------------------------------------------------------------
+\section*{Cross-Language Implementation}
+% NOTE for JNM (2026-12-09): look-back window for experienced Polish accounts is inconsistent. This section says
+% 90 days in Arabic, German, and Polish and 540 days in Persian; the Figure S1(a) caption (and image) says 540 days
+% for experienced Polish accounts; main.tex Methods also mixes 90 and 540. Confirm from the sampling code and align
+% all three before submission (cover letter P4).
+The study ran as four parallel field experiments, one in each Wikipedia language community, using the same treatment and core eligibility rules while adapting enrollment to each community's volunteer capacity and editor population. We document these implementation choices here so that language-specific ITT estimates (Table~\ref{table:full_itt_language}) can be read alongside the practical constraints that shaped them.
+
+\paragraph{Shared eligibility and treatment.} Because the parallel experiments tested whether the gratitude effect generalizes across communities, we used consistent eligibility rules and the same treatment in each language. Eligible edits were identified with ORES good-faith scores in Arabic, Persian, and Polish (Table~\ref{table:mlresults}) and with editor-assigned ``flagged revisions'' in German, rather than community-specific judgments of merit. The minimum activity threshold of at least four eligible contributions was identical across communities; only the lookback window differed (90~days in Arabic, German, and Polish; 540~days in Persian). The lab notebook entry for the first randomization (July 30, 2019) records that, because the Persian sample of experienced accounts was too small, the Persian sampling code was changed to look back 540 days instead of 90 days in order to identify more experienced accounts with at least four thankable edits. The treatment itself (one private thanks message delivered via Wikipedia's standard ``Thanks'' feature) was identical across communities.
+
+\paragraph{Volunteer-thanking capacity.} Because the treatment was delivered by community volunteers reviewing eligible edits in the Superthanker software (Figure~\ref{fig:ui-walkthrough}(d)), the number of participants we could enroll in each community was limited by how many edits our volunteers could review and thank, not by the size of the eligible population. We had initially expected that recruited volunteers would distribute their thanking effort relatively evenly. In practice, thanks-sending was highly concentrated among a small group of unusually active volunteers (``superthankers''), so we actively recruited additional dedicated volunteers in each community to meet the pre-registered sample-size targets. The proportion of treatment-group participants who actually received a first-generation thank within the study window (32\% of newcomers and 43\% of experienced accounts overall, with substantial variation by community; main-text Table~1, ``\% treatment thanked'' column; Table~\ref{table:thankers}) reflects this capacity constraint: where volunteer thanking capacity was more limited, fewer treated participants received the thank message, attenuating the ITT relative to a fully delivered treatment.
+
+
+\paragraph{Per-community subgroup allocation.} The pre-registered power analysis specified asymmetric minimum sample-size targets across communities: 1{,}750 newcomers in Arabic, 3{,}000 newcomers in German, 800 newcomers and 2{,}400 experienced contributors in Polish, and 2{,}400 experienced contributors in Persian. The multi-wave recruitment exceeded these minimum targets in most cells (main-text Table~1, ``randomized'' column). These subgroup choices reflected three practical constraints discussed with community liaisons during the consent process rather than cultural or linguistic differences: (i)~the number of volunteers recruited and which subgroup they were willing to thank; (ii)~liaisons' judgment of which subgroup would benefit most; and (iii)~the number of eligible editors available. Experienced contributors were not enrolled in Arabic or German Wikipedia because recruited volunteer capacity was not large enough to power a separate experienced cohort. Newcomers were not enrolled in Persian Wikipedia because newcomer activity was low during the study period and the 540-day Persian eligibility window did not fit the 90-day newcomer definition.
+
+\section*{Experiment Design Internal Validity}
+This section reports three internal-validity checks for the main-text ITT estimates: the machine-learning classifier used for participant selection in three of the four languages (Table~\ref{table:mlresults}); covariate balance after matched-pair randomization (Table~\ref{table:balance}); and the robustness of the main findings to the additional exclusions of our originally submitted analysis (Table~\ref{table:stepwise}).
+
+\subsection*{Machine Learning Models for Participant Selection}
+The main-text Methods describes participant eligibility in Arabic, Persian, and Polish Wikipedias as requiring recent edits flagged as good-faith by the Wikimedia Foundation's ORES classifier. Table~\ref{table:mlresults} reports precision and recall of these language-specific classifiers on held-out test data. High precision ensured that the candidates shown to volunteers in the Superthanker software (Figure~\ref{fig:ui-walkthrough}(d)) were almost all genuine good-faith edits; high recall ensured that few deserving contributors were missed from eligibility. German Wikipedia is not included in this table because its community used the editor-assigned ``flagged revision'' criterion rather than ORES for participant selection, as noted in the main-text Methods.
+
+
+\subsection*{Randomization Balance}
+The main-text Methods describes a matched-pair randomization stratified by language and experience level. Because pairs were formed within language $\times$ experience strata, the treatment and control groups contain identical numbers of participants in every stratum (Figure~\ref{fig:consort}). Table~\ref{table:balance} compares the two groups in the analysis sample on the two pre-treatment variables used to form pairs, labor hours per day and thanks sent. The standardized differences are $\Sexpr{f(b.lab$std.difference, 3)}$ and $\Sexpr{f(b.ths$std.difference, 3)}$ (Wilcoxon rank-sum \textit{p}$=\Sexpr{pv(b.lab$wilcoxon.p)}$ and \textit{p}$=\Sexpr{pv(b.ths$wilcoxon.p)}$), indicating negligible imbalance.
+
+
+\subsection*{Robustness to Participant Exclusions}
+The analysis sample excludes whole matched pairs for only two reasons: a GDPR data-deletion request (\Sexpr{pairs.gdpr} pairs) or a participant who was also a volunteer thanker in the study (\Sexpr{pairs.thanker} pairs; Figure~\ref{fig:consort}). Our originally submitted analysis excluded three further groups of pairs: pairs in which the treated participant was thanked more than once, pairs in which the same account was enrolled in more than one Wikipedia, and pairs removed in the first wave because a participant had fewer than four qualifying edits. Table~\ref{table:stepwise} re-estimates the three confirmatory outcomes after removing each of these groups cumulatively, starting from the analysis sample. Across the four samples, the estimated effect on labor hours per day ranged from \Sexpr{rng("labor hours per day", u = "\\%")}, on two-week retention from \Sexpr{rng("retention", 2)} percentage points, and on thanks sent from \Sexpr{rng("thanks sent", u = "\\%")}. The Holm-adjusted $p$-values for each sample are reported in the table.
+
+
+% -------------------------------------------------------------------------------------------------------------------
+\section*{Extended ITT Results by Subgroup and Language}
+This section provides the subgroup estimates plotted in the main-text figure of ITT effects. Table~\ref{table:full_itt_subgroup} reports the ITT by participant experience level (all participants, newcomers, experienced contributors), pooled across languages. Table~\ref{table:full_itt_language} reports estimates for each of the five language $\times$ experience cells in which participants were recruited (newcomers in Arabic, German, and Polish; experienced contributors in Persian and Polish); its caption lists plausible post-hoc sources of the cross-language variation visible in the estimates. Subgroup estimates have less precision than the pooled estimates and are reported for description, not as confirmatory tests.
+
+
+\section*{Diagnostics of Residuals for Models of Labor Hours and Thanks Sent}
+
+This section describes diagnostics on the residuals of three models: the pre-registered difference-in-means model of labor hours, the updated Tweedie model of labor hours, and the negative-binomial model of thanks sent (Figure~\ref{fig:negbin_dharma}). We use simulation-based residual diagnostics from the DHARMa package \cite{hartig_dharma_2022}, which creates randomized quantile residuals by simulating new data from the fitted model and comparing observed values against the simulated distribution. When the model is correctly specified, these residuals are uniform on $[0,1]$ regardless of the underlying family, so standard QQ and residual-versus-predicted plots apply uniformly to generalized linear mixed models, including zero-inflated and over-dispersed count models.
+
+For each model, we generated 1{,}000 simulations and performed a Kolmogorov-Smirnov (KS) test for uniformity, a dispersion test comparing the standard deviation of observed versus simulated residuals, and a zero-inflation test comparing the observed proportion of zeros to the simulated expectation. In addition, we present a normal QQ plot of the within-pair differences analyzed by the pre-registered difference-in-means specification for labor hours, to motivate the switch to the Tweedie generalized linear mixed model, as described in the main text. Figures~\ref{fig:negbin_dharma}, \ref{fig:dim_qq}, and~\ref{fig:tweedie_dharma} present the residual diagnostic plots for each model.
+
+These diagnostics motivate our departure from the pre-registered labor-hours model. In the pre-registered difference-in-means specification, within-pair differences exhibit heavy tails in both directions and increasing variance with pre-treatment activity (Figure~\ref{fig:dim_qq}). By contrast, the Tweedie GLMM residuals align much more closely with their theoretical distribution (Figure~\ref{fig:tweedie_dharma}). With more than 5{,}000 participants per model, formal tests still pick up modest departures---most notably, the Tweedie model predicts slightly more zero-hour participants than observed (\Sexpr{pct(d.lab$simulated.zeros[1])} simulated vs.\ \Sexpr{pct(d.lab$observed.zeros[1])} observed across all participants). All diagnostics reflect the final analysis sample and the primary specifications reported in the main text.
+
+
+% -------------------------------------------------------------------------------------------------------------------
+\section*{Reliably Estimating the Effect on Labor Hours}
+Without direct measurement of a person's actions behind the screen, any estimate of a Wikipedia contributor's effort must rely on inferences from the record of their actions. This section explains the decision to use labor hours as an outcome measure and the decision to diverge from the pre-registration in the interests of unbiased estimation. Below, we explain why we use labor hours rather than edit counts or edit quality, compare our primary Tweedie model with two alternative specifications, and report edit-count sensitivity analyses.
+
+\subsection*{Rationale for Labor Hours as the Primary Effort Outcome}
+Unlike some articles studying Wikipedia behavior, the main text adopts post-treatment labor hours per day as the primary measure of contribution effort rather than subsequent edit count or edit quality. We chose labor hours for two reasons. First, labor hours aggregate effort in a consistent unit of time across all four Wikipedia language editions, whereas measures such as edit counts or edit distance treat a one-sentence correction identically to a multi-hour article expansion and are therefore sensitive to editing style and differences in languages \cite{geiger_using_2013}. Second, some readers have suggested that we also measure edit quality. ORES-derived edit-quality scores used for participant selection (Table~\ref{table:mlresults}) are language-specific binary classifiers trained on labels within a given language community; they were not designed as a continuous cross-linguistic outcome variable. Using them in that role would confound treatment effects with language-specific calibration differences. Because edit counts are nonetheless a transparent and widely used measure, we report them as a sensitivity analysis below.
+
+\subsection*{Labor-Hours Specifications}
+<<labor-specs, echo=FALSE>>=
+lsp <- final$labor.specs
+ls.p <- lsp[grepl("^primary", lsp$specification), ]; ls.i <- lsp[grepl("x pre-period", lsp$specification), ]; ls.l <- lsp[grepl("^log", lsp$specification), ]
+la <- final$labor.absolute[final$labor.absolute$sample == "all", ]
+pct.zero.labor <- 100 * final$diagnostics$observed.zeros[grepl("^labor.*: all$", final$diagnostics$model)]
+pct.not.thanked <- 100 * (1 - final$counts$treated.thanked / final$counts$treated)
+@
+The main-text labor-hours estimate (Table~2) comes from a Tweedie generalized linear mixed model (log link) regressing post-treatment daily labor hours on treatment assignment and mean-centered pre-period labor hours, with a random intercept for each matched pair \cite{brooks_glmmtmb_2017}, fit across all $\Sexpr{n(ls.p$n)}$ participants in the analysis sample. Table~\ref{table:labor-specs} compares this primary model with two alternatives on the same sample: one adding a treatment $\times$ pre-period labor hours interaction, and another entering pre-period labor hours as $\log(1 + \text{hours})$. All three specifications yield closely aligned estimates (\Sexpr{f(ls.p$effect)}\%, \Sexpr{f(ls.i$effect)}\%, and \Sexpr{f(ls.l$effect)}\%). Adding the interaction term does not improve model fit (likelihood-ratio test against the primary model, \textit{p}$=\Sexpr{pv(ls.i$lr.p.vs.primary)}$), offering no evidence that the treatment effect varied with baseline activity. In the interaction model, the treatment coefficient reflects the effect at the sample mean of pre-period labor hours; averaged across the sample, the implied effect is \Sexpr{f(ls.i$average.effect)}\% (\textit{p}$=\Sexpr{pv(ls.i$average.p)}$). All \textit{p} values in Table~\ref{table:labor-specs} are unadjusted.
+
+Because these models estimate effects on the log scale, translating the primary result into absolute units helps put its magnitude in perspective. Applying the estimated percent increase to the model-predicted control mean (\Sexpr{f(60 * la$ctrl.predicted.hours.per.day, 2)} minutes per day; observed control mean \Sexpr{f(60 * la$ctrl.observed.hours.per.day, 2)}) yields \Sexpr{f(la$minutes.per.day, 2)} additional minutes of labor per participant per day (95\% CI [\Sexpr{f(la$minutes.per.day.lo, 2)}, \Sexpr{f(la$minutes.per.day.hi, 2)}]), or roughly \Sexpr{f(la$minutes.over.42.days, 1)} minutes over the full 42-day outcome window. That per-day average should not be compared directly to the length of an individual editing session (430 seconds for a single-edit session \cite{geiger_using_2013}): as an intent-to-treat average, it is diluted across all participants and all 42 days, including the \Sexpr{f(pct.zero.labor, 0)}\% of participants who logged zero labor hours during the outcome window and the \Sexpr{f(pct.not.thanked, 0)}\% of the treatment group who were never thanked. Extra editing sessions contributed by a subset of active participants naturally average out to a fraction of a minute per participant per day. Meanwhile, any measurement error in inferred session lengths---such as a session prolonged by a brief pause---affects both arms symmetrically under random assignment, adding statistical noise without introducing systematic bias.
+
+<<edits, echo=FALSE>>=
+er <- final$edit.results
+er.glmm <- function(sample, y) er[er$sample == sample & er$outcome == y & grepl("GLMM", er$estimator), ]
+er.get <- function(sample, y, adjust) er[er$sample == sample & er$outcome == y & !grepl("GLMM", er$estimator) & grepl("pre-period", er$estimator) == adjust, ]
+e14 <- er.get("all", "edits.d1_14", FALSE); e14a <- er.get("all", "edits.d1_14", TRUE)
+e42 <- er.get("all", "edits.d7_42", FALSE); e42a <- er.get("all", "edits.d7_42", TRUE)
+e42g <- er.glmm("all", "edits.d7_42"); e42n <- er.get("all", "edits.d7_42.ns0", FALSE); e42ng <- er.glmm("all", "edits.d7_42.ns0")
+ci <- function(r) paste0(f(r$effect), "\\% [", f(r$effect.lo), ", ", f(r$effect.hi), "]")
+peq <- function(p) if (p < 0.001) "<0.001" else paste0("=", pv(p))
+pvt <- function(p) sub("<", "$<$", pv(p))
+@
+
+\subsection*{Edit Count as a Sensitivity Analysis}
+At a reviewer's request, we conducted an exploratory edit-count sensitivity analysis; because it was not pre-registered, it sits outside the Holm adjustment for the three confirmatory outcomes. Using participants' Wikipedia edit histories retrieved in October 2026 (including renamed accounts), we counted edits across all namespaces and within the article namespace alone over two post-treatment windows measured from each pair's corrected start date: days 1--14 and days 7--42 (matching the two-week retention window). We fit three models: the negative binomial regression used for thanks sent (adjusting for language and newcomer status), the same model additionally controlling for $\log(1 + \text{pre-period edits in the same namespaces over the prior 42 days})$, and a negative binomial GLMM adding a random intercept for each matched pair \cite{brooks_glmmtmb_2017}. Table~\ref{table:edit-counts} reports percent changes in expected edit counts with unadjusted \textit{p} values.
+
+Over days 7--42, participants assigned to receive thanks made an estimated \Sexpr{ci(e42)} more edits than controls (\textit{p}$\Sexpr{peq(e42$p)}$), with a nearly identical estimate after controlling for pre-period edits (\Sexpr{ci(e42a)}, \textit{p}$\Sexpr{peq(e42a$p)}$) and a somewhat more modest effect in the pair-level mixed model (\Sexpr{ci(e42g)}, \textit{p}$\Sexpr{peq(e42g$p)}$). Restricting the count to article-namespace edits yielded smaller but still positive estimates over days 7--42 (\Sexpr{ci(e42n)}, \textit{p}$\Sexpr{peq(e42n$p)}$; pair GLMM, \Sexpr{ci(e42ng)}, \textit{p}$\Sexpr{peq(e42ng$p)}$). By contrast, estimates over the shorter days 1--14 window were smaller and did not reach statistical significance (\Sexpr{ci(e14)}, \textit{p}$\Sexpr{peq(e14$p)}$; adjusted, \Sexpr{ci(e14a)}, \textit{p}$\Sexpr{peq(e14a$p)}$). Overall, these edit-count patterns align directionally with the main-text labor-hours finding; subgroup estimates by experience level appear in Table~\ref{table:edit-counts}.
+
+%
+% -------------------------------------------------------------------------------------------------------------------
+\section*{Examining the Effect on Thanks Sent}
+The main-text Results report that participants assigned to receive thanks sent more thanks to others than the control group, although the difference was not statistically significant after adjustment for multiple comparisons, and that the large majority of the thanks sent by treated participants went to \emph{third parties} rather than back to the volunteer who thanked the participant. Because this estimate considers incidents over time and because those incidents occur in a network, such analyses face several potential threats to validity. This section defines first- and second-generation thanks, reports their descriptive distribution and within-pair onset lag, characterizes where second-generation thanks flowed inside and outside the study population, and quantifies the small amount of spillover from treated to control participants and its implications for the standard ITT.
+
+\textbf{First-generation thanks} are the messages sent as part of the treatment (volunteer $\to$ treated participant). \textbf{Second-generation thanks} are thanks subsequently sent by study participants (either treated or control) to any Wikipedia editor during the six-week observation window. We draw second-generation thanks from the public Wikipedia thanks log over each participant's corrected outcome window; for every participant, these counts match the main thanks-sent outcome, except that thanks directed to participants who requested GDPR data deletion are omitted from the public edge list and from this section. All statistics below use the analysis sample.
+
+\subsection*{Descriptive Statistics for Distribution of Thanks}
+Table~\ref{table:thanks-distribution} reports the distribution of first-generation (received), second-generation (sent by treated), and control-sent thanks by Wikipedia language edition and participant experience level. Figures~\ref{fig:first-gen-thanks},~\ref{fig:second-gen-thanks},~\ref{fig:control-thanks}, and~\ref{fig:treated-vs-control-thanks} show the same data as weekly time series. Because participants were recruited in rolling waves, calendar-date patterns in these figures reflect recruitment timing rather than treatment timing; within-pair onset-lag comparisons (Table~\ref{table:second-gen-sent}) are the appropriate diagnostic for whether treatment accelerated the onset of thanking.
+
+
+
+% -------------------------------------------------------------------------------------------------------------------
+\subsection*{Second-Generation Thanks: Sender Behavior and Response Lag}
+In experiments that observe actions over a time window, it is possible to have false positives due to subtle differences in the measurement of time between treatment and control. In this section, we test that possibility directly via an onset-lag analysis.
+
+We measure the \emph{onset lag} for both participants in a matched pair from the start of their shared outcome window: the date on which the volunteer application thanked the treated participant in the pair or, if the treated participant was never thanked, the date of random assignment. Both members of a pair use the same date, making the comparison within-pair. Onset lag is the number of days from this date to the date a given participant sent their first second-generation thanks.
+
+Table~\ref{table:second-gen-sent} reports the volume, intensity, and onset timing of second-generation thanks sent by each group. The median onset lag was similar across groups: \Sexpr{f(g(sgs, "all", "treated", "onset.median"), 0)}~days for treated versus \Sexpr{f(g(sgs, "all", "control", "onset.median"), 0)}~days for control participants overall, and between \Sexpr{f(min(sgs$onset.median[sgs$lang != "all"]), 0)} and \Sexpr{f(max(sgs$onset.median[sgs$lang != "all"]), 0)}~days for both groups in every language. Treated participants included more unique senders (\Sexpr{n(g(sgs, "all", "treated", "senders"))} vs.\ \Sexpr{n(g(sgs, "all", "control", "senders"))}), who sent more thanks per sender (\Sexpr{f(g(sgs, "all", "treated", "thanks.per.sender"))} vs.\ \Sexpr{f(g(sgs, "all", "control", "thanks.per.sender"))}). The higher number of thanks sent by the treatment group---while not statistically significant in the main analysis---thus reflects greater thanking volume rather than an earlier start to thanking.
+
+% -------------------------------------------------------------------------------------------------------------------
+\subsection*{Second-Generation Thanks: Recipient Patterns and Community Circulation}
+A common concern in studies that involve interpersonal interventions is the problem of spillover. If receiving thanks causes people to thank others, then it is possible that the control group might also receive thanks from participants in the treatment group, thus introducing bias into the estimates. We would expect spillover to be greater in smaller communities where there are fewer people to thank overall.
+
+Of the \Sexpr{n(sg.total)} second-generation thanks sent by participants in the analysis sample, \Sexpr{n(sg.other)} (\Sexpr{f(100 * sg.other / sg.total)}\%) were received by Wikipedia editors outside the analysis sample and \Sexpr{n(sg.part)} (\Sexpr{f(100 * sg.part / sg.total)}\%) by other participants. Table~\ref{table:second-gen-received} provides a full cross-tabulation of second-generation thanks by sender group (treated vs.\ control) and recipient status (treated participant, control participant, or other editor). Of the thanks to participants, \Sexpr{n(sg.to.treated)} (\Sexpr{f(100 * sg.to.treated / sg.part)}\%) went to treated participants; we would expect the control group to receive some thanks independently, since they were also selected for their history of comparably high-quality edits.
+
+Because the number of active editors in a community is small relative to the number of study participants (Table~\ref{table:second-gen-community}), second-generation thanks from the treatment group sometimes circulated to control group members. This was most evident in Persian and Polish Wikipedia. In Persian, control participants received \Sexpr{g(sgr, "fa", "treated", "to.control") + g(sgr, "fa", "control", "to.control")} second-generation thanks (\Sexpr{g(sgr, "fa", "treated", "to.control")} from treated senders and \Sexpr{g(sgr, "fa", "control", "to.control")} from control senders). In Polish, control participants received \Sexpr{g(sgr, "pl", "treated", "to.control") + g(sgr, "pl", "control", "to.control")} thanks (\Sexpr{g(sgr, "pl", "treated", "to.control")} from treated senders and \Sexpr{g(sgr, "pl", "control", "to.control")} from control senders).
+
+Communities vary substantially in size, from ${\sim}\Sexpr{n(round(cm("ar", "active.editors"), -1))}$ monthly active editors in Arabic Wikipedia to ${\sim}\Sexpr{n(round(cm("de", "active.editors"), -1))}$ in German Wikipedia. The number of study participants for a given language often exceeds the monthly active editor count (e.g., \Sexpr{n(cm("pl", "participants"))} participants vs.\ \Sexpr{n(round(cm("pl", "active.editors")))} active editors in Polish), because participants were enrolled over multiple waves and the activity threshold for enrollment (at least four eligible contributions) differs from the threshold for a monthly active editor (at least five edits in one month).
+
+Standardizing by community size shows a clear contrast: Persian Wikipedia had \Sexpr{f(cm("fa", "thanks.per.1000.active"), 0)} second-generation thanks per 1{,}000 active editors and Polish \Sexpr{f(cm("pl", "thanks.per.1000.active"), 0)}, versus \Sexpr{f(cm("ar", "thanks.per.1000.active"), 0)} in Arabic and \Sexpr{f(cm("de", "thanks.per.1000.active"), 0)} in German. German Wikipedia, despite its much larger active editor population, had the largest number of recipients outside the analysis sample (\Sexpr{n(cm("de", "other.recipients"))}), suggesting that second-generation thanks there were predominantly directed outward to editors beyond the study. The share of control participants reached by a thanked treated participant was highest in Polish Wikipedia (\Sexpr{f(reach.pct("pl"))}\%), compared with \Sexpr{f(reach.pct("ar"))}\% in Arabic, \Sexpr{f(reach.pct("de"))}\% in German, and \Sexpr{f(reach.pct("fa"))}\% in Persian.
+
+% -------------------------------------------------------------------------------------------------------------------
+\subsection*{Spillover Sensitivity Analysis}
+
+This subsection quantifies spillover effects and assesses their consequences for the main finding on the rate of thanks. This spillover could inflate control-group outcomes and lead to an under-estimate of the ITT. Following standard guidance on interference in randomized experiments \cite{gerber_field_2012}, we first characterize the exposure mapping of whether inter-unit contact actually occurred and who was affected, and then quantify the consequences for the ITT estimate.
+
+\paragraph{Spillover rate.} Not all participants assigned to the treatment arm actually received first-generation thanks: some cases were skipped by volunteers, expired before any volunteer reviewed them, or involved accounts that had been renamed before thanks could be sent. Only second-generation thanks sent by treated participants who were actually thanked by a volunteer constitute a treatment-spillover pathway. Of the \Sexpr{g(sgr, "all", "treated", "to.control")} second-generation thanks sent by treatment-arm participants to control participants (Table~\ref{table:second-gen-received}), \Sexpr{g(sgr, "all", "treated", "to.control.from.thanked")} came from treated participants who had been thanked. These \Sexpr{g(sgr, "all", "treated", "to.control.from.thanked")} thanks reached \Sexpr{reach("all")} unique control participants, \Sexpr{f(100 * reach("all") / cnt$treated)}\% of all \Sexpr{n(cnt$treated)} controls (see \textit{Unique Ctrl.\ Recip.}$^\dagger$ in Table~\ref{table:second-gen-received}). Spillover exposure was negligible in Arabic (\Sexpr{reach("ar")} control participants reached, \Sexpr{f(reach.pct("ar"))}\% of Arabic controls), German (\Sexpr{reach("de")}, \Sexpr{f(reach.pct("de"))}\%), and Persian (\Sexpr{reach("fa")}, \Sexpr{f(reach.pct("fa"))}\%), and larger in Polish (\Sexpr{reach("pl")}, \Sexpr{f(reach.pct("pl"))}\%).
+
+\paragraph{Exposure response.} Within the control group, we compared the share of participants who sent any second-generation thanks between the \Sexpr{n(ex$n[ex$group == "exposed"])} exposed controls and the \Sexpr{n(ex$n[ex$group == "unexposed"])} unexposed controls (Table~\ref{table:exposure-response}). Exposed controls sent thanks at a rate of \Sexpr{f(ex.rate("exposed"))}\%, \Sexpr{f(ex.rate("exposed") / ex.rate("unexposed"))} times the rate of unexposed controls (\Sexpr{f(ex.rate("unexposed"))}\%). This comparison is correlational rather than causal: a two-stage saturation design would be required to estimate the indirect effect cleanly \cite{gerber_field_2012}, and control participants who happened to be among the regular editing contacts of treated senders are likely more active editors who might send thanks regardless of the exposure. Even so, the difference is consistent with a spillover pathway and motivates the sensitivity check below.
+
+\paragraph{Spillover-adjusted ITT.} We can approximate the direct treatment effect, the ITT we would have recovered if the control group had been unexposed, by excluding the \Sexpr{n(ex$n[ex$group == "exposed"])} exposed control participants and comparing the results \cite{gerber_field_2012}. The spillover-adjusted risk difference (RD) in the share of participants who sent any thanks is \Sexpr{f(sp.rd[2], 2)} percentage points (treated rate \Sexpr{f(sp$treated.pct[2], 2)}\% vs.\ unexposed-control rate \Sexpr{f(sp$control.pct[2], 2)}\%), compared with the standard RD of \Sexpr{f(sp.rd[1], 2)} percentage points (Table~\ref{table:purified-itt}), a \Sexpr{f(sp.gain, 0)}\% increase in the estimated effect. This comparison is subject to an important caveat. Excluding exposed controls leaves a non-random control sample, so the spillover-adjusted RD---and the \Sexpr{f(sp.gain, 0)}\% gap above the standard RD---serves as an upper bound on how much spillover could attenuate the direct effect, rather than a causal estimate. That upper bound holds only if exposed and unexposed controls would have sent thanks at the same rate without spillover; if exposed controls had a higher baseline propensity to send thanks (because they were more active editing contacts of treated senders), part of the gap reflects selection rather than spillover. Either way, the two estimates are close, which is consistent with at most a small violation of the stable unit treatment value assumption (SUTVA).
+
+
+Together, these analyses indicate that spillover from thanked treated participants to control participants was small (\Sexpr{f(100 * reach("all") / cnt$treated)}\% of controls directly reached), and largest in Polish Wikipedia. Under the upper-bound assumption above, indirect exposure could attenuate the standard ITT on second-generation thanks sending by at most about \Sexpr{f(sp.gain, 0)}\%.
+
+\clearpage
+\begin{figure}[p]
+    \centering
+    \includegraphics[width=0.85\linewidth]{figs/flow_eligibility_pl.png}
+    % NOTE for JNM (2026-12-09): "previous 540 days" for experienced Polish accounts conflicts with the 90 days in
+    % Cross-Language Implementation; see the note there.
+    \caption{\textbf{(a)}~Per-language eligibility and matched-pair construction pipeline, illustrated for Polish Wikipedia. Starting from 10{,}945 available Polish accounts, an activity screen ($\geq$1 edit in the previous 90 days) yielded 4{,}636 active editors, partitioned into \textbf{newcomers} (account $\leq$90 days old; $\geq$4 ORES-approved good-faith edits) and \textbf{experienced contributors} (account $>$90 days old; $\geq$4 thankable edits in the previous 540 days; not engaged in giving thanks for this study). Accounts whose previous-84-day labor hours exceeded the upper 99\% CI were dropped as outliers; remaining accounts were grouped into matched pairs on prior thanks sent and previous-84-day labor hours, yielding 1{,}640 newcomers and 2{,}996 experienced contributors entering the experiment in Polish. The same independent per-language pipeline was applied in Arabic, German, and Persian Wikipedia (see \emph{Cross-Language Implementation}); the four parallel pipelines together produce the 15{,}558 randomized accounts shown in the top row of panel~(b), which presents the pooled CONSORT-style flow from randomization through outcome measurement.}
+    \label{fig:eligibility-pl}
+\end{figure}
+
+\clearpage
+\begin{figure}[p]
+    \ContinuedFloat
+    \centering
+    \includegraphics[width=0.9\linewidth]{figs/flow_consort.png}
+    \caption{\textbf{(b)}~Pooled CONSORT-style participant flow from matched-pair randomization to the analysis sample. Of the \Sexpr{n(cnt$randomized)} randomized accounts, whole matched pairs were excluded if either member had requested deletion of their data under the GDPR (\Sexpr{pairs.gdpr} pairs, \Sexpr{2 * pairs.gdpr} accounts) or was a volunteer who thanked participants in this study (\Sexpr{pairs.thanker} pairs, \Sexpr{2 * pairs.thanker} accounts). The resulting analysis sample of \Sexpr{n(cnt$analysis)} accounts (\Sexpr{n(cnt$analysis / 2)} pairs) is used throughout the main text. Of the \Sexpr{n(cnt$treated)} accounts assigned to treatment, \Sexpr{n(cnt$treated.thanked)} received a thank-you message from a volunteer within the study window (see \emph{Cross-Language Implementation}). The \emph{Analysis sample by stratum} box gives the analysis sample by language and experience subgroup; subgroups not shown were not recruited, for the reasons set out in \emph{Cross-Language Implementation}. Outcomes were measured from public Wikipedia logs for every analyzed account; \Sexpr{n(cnt$surveyed.treated + cnt$surveyed.control)} analyzed accounts (\Sexpr{n(cnt$surveyed.treated)} treated, \Sexpr{n(cnt$surveyed.control)} control) completed the follow-up survey, of whom \Sexpr{n(pr.man$n)} answered the recall item used in the manipulation check (Table~\ref{table:preregresults}).}
+    \label{fig:consort}
+\end{figure}
+
+
+\clearpage
+\begin{table}
+\centering
+\caption{Intent-to-treat (ITT) estimates under the pre-registered specifications, in the analysis sample (\Sexpr{n(pr.ths$n)} participants in \Sexpr{n(pr.ths$n / 2)} matched pairs, after excluding pairs with a GDPR data-deletion request and pairs containing a volunteer thanker; Figure~\ref{fig:consort}). Columns: \textit{Estimator} = NegBin, negative binomial regression of thanks sent on treatment, language, and experience (estimate on the log scale, percent change in parentheses); Paired DiM, mean within-pair difference, treated minus control (retention: percentage points; labor hours: hours per day); Welch DiM, difference in proportions with Welch's $t$ test (a departure from the pre-registered block-adjusted paired difference in means, adopted because the matched partners of most survey respondents did not respond); \textit{Group} = participants analyzed (Newcomers = accounts $<$90~days old at enrollment; Survey respondents = participants who answered the recall question); \textit{SE} = standard error; \textit{Holm p} = $p$-value adjusted over the three pre-registered outcomes. The labor-hours outcome ($\dagger$) is post-treatment minus pre-treatment labor hours per day; as pre-registered, pre-treatment hours per day for accounts younger than 42 days are divided by account age. The main text replaces this row with a Tweedie generalized linear mixed model for all participants (main text, Table~2).}
+\label{table:preregresults}
+\begin{tabular}{l c c r r r r r}
+\hline
+Outcome & Estimator & Group & N & Estimate & SE & \textit{p} & Holm \textit{p} \\
+\hline
+Thanks sent & NegBin & All &
+  \Sexpr{n(pr.ths$n)} &
+  \Sexpr{f(pr.ths$est, 3)} (+\Sexpr{f(pr.ths$effect)}\%) &
+  \Sexpr{f(pr.ths$se, 3)} &
+  \Sexpr{pv(pr.ths$p)} & \Sexpr{pv(pr.ths$p.holm)} \\
+Two-week retention & Paired DiM & All &
+  \Sexpr{n(pr.ret$n)} &
+  +\Sexpr{f(pr.ret$effect, 2)} pp &
+  \Sexpr{f(100 * pr.ret$se, 2)} pp &
+  \Sexpr{pv(pr.ret$p)} & \Sexpr{pv(pr.ret$p.holm)} \\
+Labor hours/day, post $-$ pre$^{\dagger}$ & Paired DiM & Newcomers &
+  \Sexpr{n(pr.lab$n)} &
+  +\Sexpr{f(pr.lab$est, 4)} h &
+  \Sexpr{f(pr.lab$se, 4)} h &
+  \Sexpr{pv(pr.lab$p)} & \Sexpr{pv(pr.lab$p.holm)} \\
+Manipulation check & Welch DiM & Survey respondents &
+  \Sexpr{n(pr.man$n)} &
+  +\Sexpr{f(pr.man$effect)} pp &
+  \Sexpr{f(100 * pr.man$se, 1)} pp &
+  $\Sexpr{pv(pr.man$p)}$ & -- \\
+\hline
+\end{tabular}
+\end{table}
+
+
+
+
+\clearpage
+\begin{table}[ht]
+\centering
+\small
+\caption{Treated participants in the analysis sample who received a first-generation thank from a volunteer, by Wikipedia language community. Volunteers sent thanks from August 2, 2019 to February 10, 2020 (UTC), across the three study waves; a total of 313 volunteer thankers were recruited across all four communities. Per-community thanker counts and per-thanker distributions of thanks sent are not reported because the Superthanker application did not retain a complete sender-identified log of first-generation thanks; volunteer thankers excluded from the analysis sample were identified from recruitment and OAuth login records.}
+\label{table:thankers}
+\begin{tabular}{l r}
+\toprule
+\textbf{Language} & \textbf{Treated participants thanked} \\
+\midrule
+Arabic  & \Sexpr{n(thanked[["ar"]])} \\
+German  & \Sexpr{n(thanked[["de"]])} \\
+Persian & \Sexpr{n(thanked[["fa"]])} \\
+Polish  & \Sexpr{n(thanked[["pl"]])} \\
+\midrule
+\textbf{Total} & \textbf{\Sexpr{n(sum(thanked))}} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+\clearpage
+\begin{table}
+\centering
+\caption{Performance of machine learning models used to flag good-faith edits for volunteer review, drawn from Wikimedia Foundation model documentation for Arabic (\url{https://meta.wikimedia.org/wiki/Machine_learning_models/Production/Arabic_Wikipedia_goodfaith_edit}), Persian (\url{https://meta.wikimedia.org/wiki/Machine_learning_models/Production/Persian_Wikipedia_goodfaith_edit}), and Polish (\url{https://meta.wikimedia.org/wiki/Machine_learning_models/Production/Polish_Wikipedia_goodfaith_edit}). \textit{Precision} = fraction of flagged edits that were genuinely good-faith (relevant to volunteers, who should only see high-quality edits to thank); \textit{Recall} = fraction of all genuine good-faith edits that were flagged (relevant to coverage of eligible contributors). German Wikipedia was excluded because machine learning was not used for participant selection in that community.}
+\label{table:mlresults}
+\begin{tabular}{l c c c c}
+\textbf{Language} & \textbf{Model} &  \textbf{Test Data N} & \textbf{Precision} & \textbf{Recall} \\
+\hline
+\href{https://meta.wikimedia.org/wiki/Machine_learning_models/Production/Arabic_Wikipedia_goodfaith_edit}{Arabic} & Good Faith & 18,208 & 0.994 & 0.999 \\
+\href{https://meta.wikimedia.org/wiki/Machine_learning_models/Production/Persian_Wikipedia_goodfaith_edit}{Persian} & Good Faith & 18,150 & 0.989 & 0.997 \\
+\href{https://meta.wikimedia.org/wiki/Machine_learning_models/Production/Polish_Wikipedia_goodfaith_edit}{Polish} & Good Faith & 4,772 & 0.987 & 0.998 \\
+\end{tabular}
+\end{table}
+
+\clearpage
+\begin{figure}[p]
+    \centering
+    \includegraphics[width=0.85\linewidth]{figs/ui_01_landing.png}
+    \caption{\textbf{(a)}~Language-selection landing page of the Superthanker volunteer software interface. The screenshot illustrates the German community version of the interface; right-hand callouts label each on-screen element in English (this convention is followed throughout panels~(a)--(f), so the prose below uses English labels). Volunteers chose their Wikipedia community (Arabic, Persian, German, Polish, or English) and clicked \emph{Log in with MediaWiki}. The cards of different language communities were the workflow entry points for trained volunteer-thankers.}
+    \label{fig:ui-walkthrough}
+\end{figure}
+
+\clearpage
+\begin{figure}[p]
+    \ContinuedFloat
+    \centering
+    \includegraphics[width=0.95\linewidth]{figs/ui_02_oauth.png}
+    \caption{\textbf{(b)}~OAuth authorization step. Wikipedia's standard OAuth flow asked the volunteer to grant the Civil Servant application read-only permission to access information about their account across Wikimedia projects, with no permission to make changes on the volunteer's behalf. Clicking \emph{Allow} advanced the volunteer to the welcome screen; \emph{Cancel} returned them to the landing page.}
+\end{figure}
+
+\clearpage
+\begin{figure}[p]
+    \ContinuedFloat
+    \centering
+    \includegraphics[width=0.85\linewidth]{figs/ui_03_welcome.png}
+    \caption{\textbf{(c)}~Welcome screen displayed after authentication. The persistent header at the top of every page shows the volunteer's username, a \emph{Log out} button, and live counters reporting thanks sent and skipped during the current session. The body text welcomes the volunteer and describes the task: volunteers were asked to thank at least four editors in total by selecting one revision from each batch of four candidate editors and clicking \emph{Thank}. Clicking \emph{Next} opened the first batch of candidate revisions.}
+\end{figure}
+
+\clearpage
+\begin{figure}[p]
+    \ContinuedFloat
+    \centering
+    \includegraphics[width=0.7\linewidth]{figs/ui_04_thanking.png}
+    \caption{\textbf{(d)}~Annotated detail view of the main thanking interface. For each volunteer thanker, the application presented two side-by-side revision options (\emph{Edit Option~\#1} and \emph{\#2}). Right-hand boxes labeled each interface element: (1)~task instructions; (2)~the \emph{Edit Option} header; (3)~the article title (linked to Wikipedia); (4)~timestamp, edit-code link, and editor ID for the original edit; (5)~timestamp, edit-code link, and editor ID for the new edit; (6)~the line number; (7)~context before the revised area; (8)~the previous version of the revised text (left column of the diff); (9)~the new version of the revised text (right column), highlighted using Wikipedia's standard diff conventions; (10)~context after the revised area; (11)~the \emph{Thank} button; and (12)~the \emph{Skip these users} button. See \url{https://en.wikipedia.org/wiki/Help:Diff} for more on Wikipedia's diff conventions.}
+\end{figure}
+
+\clearpage
+\begin{figure}[p]
+    \ContinuedFloat
+    \centering
+    \includegraphics[width=0.95\linewidth]{figs/ui_05_confirmation.png}
+    \caption{\textbf{(e)}~Post-thank confirmation. Immediately after the volunteer clicked \emph{Thank}, a notification at the top of the page (with English translation in the right-hand callout) reported \emph{Great. The editor will receive your Thanks in a few seconds}, and the persistent header counter incremented to \emph{You have thanked 1 user}.}
+\end{figure}
+
+\clearpage
+\begin{figure}[p]
+    \ContinuedFloat
+    \centering
+    \includegraphics[width=0.95\linewidth]{figs/ui_06_counters.png}
+    \caption{\textbf{(f)}~Session-progress counters after multiple thanks. Counters \emph{You have thanked 2 users} and \emph{You have skipped 1 user} updated in real time, giving feedback on session progress.}
+\end{figure}
+
+
+\clearpage
+\begin{table}[ht]
+\centering
+\caption{Balance of the pre-treatment variables used to form matched pairs, in the analysis sample. Language and experience level are balanced by design (Figure~\ref{fig:consort}). Pre-treatment labor hours per day are measured as in the main analysis. \textit{Std.~Diff.} = difference in means (treatment minus control) divided by the pooled standard deviation; \textit{p} = Wilcoxon rank-sum test.}
+\label{table:balance}
+\begin{tabular}{l r r r r}
+\toprule
+ & \textbf{Control} & \textbf{Treatment} & \textbf{Std.~Diff.} & \textbf{\textit{p}} \\
+ & (N = \Sexpr{n(cnt$treated)}) & (N = \Sexpr{n(cnt$treated)}) & & \\
+\midrule
+\textit{Pre-treatment labor hours per day} & & & $\Sexpr{f(b.lab$std.difference, 3)}$ & \Sexpr{pt(b.lab$wilcoxon.p)} \\
+\quad Mean (SD) & \Sexpr{f(b.lab$control.mean, 3)} (\Sexpr{f(b.lab$control.sd, 3)}) & \Sexpr{f(b.lab$treated.mean, 3)} (\Sexpr{f(b.lab$treated.sd, 3)}) & & \\
+\quad \% with any & \Sexpr{f(100 * b.lab$control.share.positive)}\% & \Sexpr{f(100 * b.lab$treated.share.positive)}\% & & \\
+\addlinespace
+\textit{Pre-treatment thanks sent} & & & $\Sexpr{f(b.ths$std.difference, 3)}$ & \Sexpr{pt(b.ths$wilcoxon.p)} \\
+\quad Mean (SD) & \Sexpr{f(b.ths$control.mean, 2)} (\Sexpr{f(b.ths$control.sd, 2)}) & \Sexpr{f(b.ths$treated.mean, 2)} (\Sexpr{f(b.ths$treated.sd, 2)}) & & \\
+\quad \% with any & \Sexpr{f(100 * b.ths$control.share.positive)}\% & \Sexpr{f(100 * b.ths$treated.share.positive)}\% & & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\clearpage
+\begin{table}[ht]
+\centering
+\small
+\caption{ITT estimates after cumulatively applying the additional exclusions of our originally submitted analysis. The first block is the analysis sample (identical to main-text Table~2); each subsequent block additionally removes the listed group of matched pairs. \textit{Estimator}: Paired DiM = mean within-pair difference (percentage points); NegBin = negative binomial regression on treatment, language, and experience (percent change); Tweedie GLMM = Tweedie generalized linear mixed model with pre-treatment labor hours and a matched-pair random intercept (percent change in expected hours). \textit{p} = unadjusted; \textit{Holm p} = Holm-adjusted across the three outcomes within each sample.}
+\label{table:stepwise}
+\begin{tabular}{l l c r r l r r}
+\toprule
+\textbf{Sample} & \textbf{Outcome} & \textbf{Estimator} & \textbf{N} & \textbf{Effect} & \textbf{95\% CI} & \textbf{\textit{p}} & \textbf{Holm \textit{p}} \\
+\midrule
+<<stepwise-table, echo=FALSE, results='asis'>>=
+itt_rows(sw, c("analysis sample" = "Analysis sample",
+               "- pairs thanked more than once" = "$-$ thanked more than once",
+               "- same account in 2+ Wikipedias" = "$-$ account in 2+ Wikipedias",
+               "- < 4 qualifying edits, removed in wave 1" = "$-$ $<$4 qualifying edits (wave 1)"))
+@
+\bottomrule
+\end{tabular}
+\end{table}
+
+\clearpage
+\begin{table}[ht]
+\centering
+\small
+\caption{ITT estimates by experience level, pooled across languages. Newcomers = accounts younger than 90 days at enrollment; Experienced = all other accounts. Estimators as in Table~\ref{table:stepwise}. \textit{p} = unadjusted; \textit{Holm p} = Holm-adjusted across the three outcomes within each subgroup. The manipulation check is reported for all participants (Table~\ref{table:preregresults}).}
+\label{table:full_itt_subgroup}
+\begin{tabular}{l l c r r l r r}
+\toprule
+\textbf{Subgroup} & \textbf{Outcome} & \textbf{Estimator} & \textbf{N} & \textbf{Effect} & \textbf{95\% CI} & \textbf{\textit{p}} & \textbf{Holm \textit{p}} \\
+\midrule
+<<subgroup-table, echo=FALSE, results='asis'>>=
+itt_rows(sg, c("all" = "All participants", "newcomers" = "Newcomers", "experienced" = "Experienced"))
+@
+\bottomrule
+\end{tabular}
+\end{table}
+
+\clearpage
+\begin{table}[ht]
+\centering
+\small
+\caption{ITT estimates by Wikipedia language edition and experience level, for the five language $\times$ experience cells in which participants were recruited (Arabic and German Wikipedia recruited newcomers only and Persian Wikipedia experienced contributors only; see \emph{Cross-Language Implementation}). Estimators as in Table~\ref{table:stepwise}. \textit{p} = unadjusted; \textit{Holm p} = Holm-adjusted across the three outcomes within each cell. The point estimates and confidence intervals vary across language editions. Because the number of language groups is small and this study was not designed to formally test cross-language heterogeneity, we offer the following as post-hoc speculation rather than confirmatory inference. Plausible sources of variation include (i) differences in volunteer dosage, where 32\% of newcomers versus 43\% of experienced accounts in the treatment group actually received a first-generation thanks, and this rate varied by community; (ii) differences in active-editor community size (Table~\ref{table:second-gen-community}), which affect both the pool of eligible thanking targets and the extent to which spillover circulates back to controls; (iii) community-specific calibration of the ORES good-faith classifiers (Table~\ref{table:mlresults}) and the German flagged-revision criterion, which produce different eligibility thresholds across editions; and (iv) differences in newcomer-versus-experienced socialization dynamics in each community. These factors are not independent of one another, and we do not treat any single one as causal.}
+\label{table:full_itt_language}
+\begin{tabular}{l l c r r l r r}
+\toprule
+\textbf{Language (group)} & \textbf{Outcome} & \textbf{Estimator} & \textbf{N} & \textbf{Effect} & \textbf{95\% CI} & \textbf{\textit{p}} & \textbf{Holm \textit{p}} \\
+\midrule
+<<language-table, echo=FALSE, results='asis'>>=
+itt_rows(sg, c("ar newcomers" = "Arabic (newcomers)", "de newcomers" = "German (newcomers)",
+               "pl newcomers" = "Polish (newcomers)", "fa experienced" = "Persian (experienced)",
+               "pl experienced" = "Polish (experienced)"))
+@
+\bottomrule
+\end{tabular}
+\end{table}
+
+\clearpage
+\begin{table}[ht]
+\centering
+\small
+\caption{Effect of assignment to receive thanks on labor hours per day under three specifications of the Tweedie generalized linear mixed model (log link, random intercept for each matched pair), analysis sample. \textit{Primary}: treatment and centered pre-period labor hours per day (main text, Table~2). \textit{+ Interaction}: adds treatment $\times$ pre-period labor hours; the effect is at the sample-mean pre-period value, \textit{Average effect} is the ratio of mean predicted post-period hours with all participants treated vs.\ all untreated, and \textit{LR p} is the likelihood-ratio test against the primary specification. \textit{Log pre-period}: pre-period labor hours entered as $\log(1 + \text{hours})$. Effects are percent changes, $(e^{\hat{\beta}} - 1) \times 100$, with 95\% confidence intervals; \textit{p} values are not adjusted for multiple comparisons.}
+\label{table:labor-specs}
+\begin{tabular}{l rl rl r r}
+\toprule
+\textbf{Specification} & \multicolumn{2}{c}{\textbf{Effect at mean pre-period hours}} & \multicolumn{2}{c}{\textbf{Average effect}} & \textbf{LR \textit{p}} & \textbf{AIC} \\
+ & \textbf{\% change [95\% CI]} & \textbf{\textit{p}} & \textbf{\% change} & \textbf{\textit{p}} & & \\
+\midrule
+<<labor-specs-table, echo=FALSE, results='asis'>>=
+for (spec in list(list("Primary", ls.p), list("+ Interaction", ls.i), list("Log pre-period", ls.l))) {
+  x <- spec[[2]]
+  cat(spec[[1]], " & ", f(x$effect), "\\% [", f(x$effect.lo), ", ", f(x$effect.hi), "] & ", pvt(x$p), " & ",
+      f(x$average.effect), "\\% & ", pvt(x$average.p), " & ", if (is.na(x$lr.p.vs.primary)) "--" else pvt(x$lr.p.vs.primary),
+      " & $", f(x$AIC, 0), "$ \\\\\n", sep = "")
+}
+@
+\bottomrule
+\end{tabular}
+\end{table}
+
+\clearpage
+\begin{table}[ht]
+\centering
+\setlength{\tabcolsep}{4pt}
+\footnotesize
+\caption{Treatment effects on edit counts (sensitivity analysis, not pre-registered and not part of the Holm adjustment of the confirmatory outcomes). Outcome: number of edits in all namespaces (\textit{All}) or in the article namespace only (\textit{Articles}), in days 1--14 or days 7--42 after the corrected start of the outcome window. Negative binomial regression on treatment assignment, language, and newcomer status (\textit{Unadjusted}), additionally on $\log(1 + \text{edits in the same namespaces in the 42 days before})$ (\textit{Adjusted}), and the same covariates in a negative binomial GLMM with a random intercept for each matched pair (\textit{Pair GLMM}). Effects are percent changes in the expected number of edits, $(e^{\hat{\beta}} - 1) \times 100$, with 95\% confidence intervals; \textit{p} values are not adjusted for multiple comparisons. \textit{Control mean}: mean number of edits in the control group.}
+\label{table:edit-counts}
+\begin{tabular}{lll r rl rl rl}
+\toprule
+\textbf{Sample} & \textbf{Edits} & \textbf{Window} & \textbf{Control mean} & \multicolumn{2}{c}{\textbf{Unadjusted}} & \multicolumn{2}{c}{\textbf{Adjusted}} & \multicolumn{2}{c}{\textbf{Pair GLMM}} \\
+ & & & & \textbf{\% change [95\% CI]} & \textbf{\textit{p}} & \textbf{\% change [95\% CI]} & \textbf{\textit{p}} & \textbf{\% change [95\% CI]} & \textbf{\textit{p}} \\
+\midrule
+<<edits-table, echo=FALSE, results='asis'>>=
+sample.name <- c(all = "All participants", newcomers = "Newcomers", experienced = "Experienced")
+for (smp in names(sample.name)) {
+  for (y in c("edits.d1_14", "edits.d7_42", "edits.d1_14.ns0", "edits.d7_42.ns0")) {
+    eu <- er.get(smp, y, FALSE); ea <- er.get(smp, y, TRUE); eg <- er.glmm(smp, y)
+    lab <- if (y == "edits.d1_14") sample.name[[smp]] else if (y == "edits.d7_42") paste0("($n = ", n(eu$n), "$)") else ""
+    ns <- if (grepl("d1_14", y)) (if (grepl("ns0", y)) "Articles" else "All") else ""
+    cat(lab, " & ", ns, " & ", if (grepl("d1_14", y)) "days 1--14" else "days 7--42", " & ", f(eu$ctrl.mean, 2), " & ",
+        ci(eu), " & ", pvt(eu$p), " & ", ci(ea), " & ", pvt(ea$p), " & ", ci(eg), " & ", pvt(eg$p), " \\\\\n", sep = "")
+  }
+  if (smp != "experienced") cat("\\addlinespace\n")
+}
+@
+\bottomrule
+\end{tabular}
+\end{table}
+
+\clearpage
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.95\linewidth]{figs/si_diagnostic_thanks_sent.png}
+    \caption{DHARMa simulation-based residual diagnostics (1{,}000 simulations) for the negative binomial model of thanks sent (all participants, $N = \Sexpr{n(d.ths$n)}$). \textbf{Left:} QQ plot of randomized quantile residuals against the expected uniform distribution; the KS test shows no significant deviation from uniformity ($D = \Sexpr{f(d.ths$ks.D, 3)}$, $p = \Sexpr{pv(d.ths$uniformity.p)}$). \textbf{Right:} Residuals versus model predictions (rank-transformed); with $N > 10{,}000$, DHARMa displays point density. Neither the dispersion test (ratio of observed to simulated residual standard deviation \Sexpr{f(d.ths$dispersion, 2)}, $p = \Sexpr{pv(d.ths$dispersion.p)}$) nor the zero-inflation test (observed/simulated zeros \Sexpr{f(d.ths$zero.ratio, 2)}, $p = \Sexpr{pv(d.ths$zero.inflation.p)}$) detected a significant deviation.}
+    \label{fig:negbin_dharma}
+\end{figure}
+
+\clearpage
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.95\linewidth]{figs/si_diagnostic_dim_labor_hours.png}
+    \caption{Diagnostics for the pre-registered paired difference in means of labor hours (newcomers, \Sexpr{n(pr.lab$n / 2)} matched pairs; Table~\ref{table:preregresults}). The estimator averages the within-pair differences (treated minus control) in the change in labor hours per day from the pre- to the post-treatment period, and its paired $t$ test assumes these differences are approximately normal. \textbf{Left:} Normal QQ plot of the within-pair differences, showing heavy tails in both directions. \textbf{Right:} Within-pair differences against the pair's mean pre-treatment labor hours per day; the spread of the differences grows with pre-treatment activity. These departures from the assumptions of the pre-registered specification motivated the adoption of the Tweedie GLMM for labor hours.}
+    \label{fig:dim_qq}
+\end{figure}
+
+\clearpage
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.95\linewidth]{figs/si_diagnostic_combined.png}
+    \caption{DHARMa simulation-based residual diagnostics (1{,}000 simulations) for the Tweedie GLMMs of post-treatment labor hours per day (primary specification: treatment and centered pre-treatment labor hours per day, with a random intercept for each matched pair), shown separately for all participants ($N = \Sexpr{n(d.lab$n[1])}$), newcomers ($N = \Sexpr{n(d.lab$n[2])}$), and experienced contributors ($N = \Sexpr{n(d.lab$n[3])}$). \textbf{Top row:} QQ plots of randomized quantile residuals. The residuals follow the expected uniform distribution closely, but at these sample sizes the KS tests detect the remaining deviations ($D$ = \Sexpr{lst(f(d.lab$ks.D, 3))}; all $p < 0.001$). The ratio of observed to simulated residual standard deviation was \Sexpr{lst(f(d.lab$dispersion, 2))} (\textit{p} = \Sexpr{lst(sapply(d.lab$dispersion.p, pv))}). The models predict somewhat more zeros than observed (observed/simulated zeros \Sexpr{lst(f(d.lab$zero.ratio, 2))}; all $p < 0.001$). \textbf{Bottom row:} Residuals versus model predictions (rank-transformed); for all participants and newcomers ($N > 10{,}000$), DHARMa displays point density, and for experienced contributors the red lines are quantile regressions of the residuals. These diagnostics support the use of Tweedie GLMMs over the pre-registered specification (Figure~\ref{fig:dim_qq}), while indicating that the Tweedie distribution does not reproduce the share of zero-hour participants exactly.}
+    \label{fig:tweedie_dharma}
+\end{figure}
+
+\clearpage
+\begin{table*}[t]
+\centering
+\caption{Distribution of thanks in the analysis sample by Wikipedia language edition and participant experience level. \textit{First-Gen (Received)} = first-generation thanks sent by volunteers to treated participants as part of the intervention (a participant thanked more than once contributes each thank); \textit{Second-Gen (Treated)} = second-generation thanks sent by treated participants to other editors; \textit{Control (Sent)} = thanks sent by control participants. Experience is that of the recipient in the first column and of the sender in the second and third columns. Percentages are column-wise (each column sums to 100\%).}
+\label{table:thanks-distribution}
+\begin{tabular}{lrrr}
+\toprule
+ & \textbf{First-Gen} & \textbf{Second-Gen} & \textbf{Control} \\
+ & \textbf{(Received)} & \textbf{(Treated)} & \textbf{(Sent)} \\
+ & (N = \Sexpr{n(td.tot[[1]])}) & (N = \Sexpr{n(td.tot[[2]])}) & (N = \Sexpr{n(td.tot[[3]])}) \\
+\midrule
+<<thanks-distribution, echo=FALSE, results='asis'>>=
+lab <- c(experienced = "Experienced", newcomers = "Newcomer", ar = "Arabic", de = "German", fa = "Persian", pl = "Polish",
+         "ar newcomers" = "Arabic -- Newcomer", "de newcomers" = "German -- Newcomer", "fa experienced" = "Persian -- Experienced",
+         "pl newcomers" = "Polish -- Newcomer", "pl experienced" = "Polish -- Experienced")
+heads <- c(experience = "Experience level", lang = "Language", cell = "Language $\\times$ Experience")
+cellf <- function(x, t) sprintf("%s (%s\\%%)", n(x), f(100 * x / t))
+for (b in names(heads)) {
+  cat(sprintf("\\multicolumn{4}{l}{\\textit{%s}} \\\\\n", heads[[b]]))
+  x <- td[td$by == b, ]; x <- x[order(match(x$group, names(lab))), ]
+  for (j in seq_len(nrow(x))) cat(sprintf("\\quad %s & %s & %s & %s \\\\\n", lab[[x$group[j]]],
+    cellf(x$first.gen.received[j], td.tot[[1]]), cellf(x$second.gen.treated[j], td.tot[[2]]), cellf(x$second.gen.control[j], td.tot[[3]])))
+  if (b != "cell") cat("\\addlinespace\n")
+}
+@
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\clearpage
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.9\linewidth]{figs/first.gen.thanks.pdf}
+    \caption{The weekly count of first-generation thanks received by treated participants in the analysis sample, by Wikipedia language edition (Arabic, German, Persian, Polish) and participant experience level (Newcomer vs.\ Experienced). First-generation thanks are those sent by volunteers to treated participants as part of the experimental intervention; each thanked participant is counted once, in the week of their first thank. The x-axis shows the start (Monday) of each week, and the y-axis shows the number of thanks in that week; each panel is one language community, with its own y-axis scale.}
+    \label{fig:first-gen-thanks}
+\end{figure}
+
+\clearpage
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.9\linewidth]{figs/sec.gen.thanks.pdf}
+    \caption{The weekly count of second-generation thanks sent by treated participants in the analysis sample, by Wikipedia language edition and sender experience level (Newcomer vs.\ Experienced). These are thanks sent by participants to other Wikipedia editors during their outcome windows. The x-axis shows the start (Monday) of each week, and the y-axis shows the number of thanks in that week; each panel is one language community, with its own y-axis scale. \textbf{Note:} Because participants were recruited in rolling waves, calendar dates reflect recruitment timing, not treatment timing. See Table~\ref{table:second-gen-sent} for onset-lag comparisons that account for this design feature.}
+    \label{fig:second-gen-thanks}
+\end{figure}
+
+\clearpage
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.9\linewidth]{figs/control.group.thanks.pdf}
+    \caption{The weekly count of thanks sent by control participants in the analysis sample during their outcome windows, by Wikipedia language edition and sender experience level (Newcomer vs.\ Experienced). These participants did not receive first-generation thanks as part of the experimental intervention, so their thanks represent baseline thanking behavior. The x-axis shows the start (Monday) of each week, and the y-axis shows the number of thanks in that week; each panel is one language community, with its own y-axis scale. \textbf{Note:} Because participants were recruited in rolling waves, calendar dates reflect recruitment timing, not treatment timing. See Table~\ref{table:second-gen-sent} for onset-lag comparisons that account for this design feature.}
+    \label{fig:control-thanks}
+\end{figure}
+
+\clearpage
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.9\linewidth]{figs/treated.vs.control.thanks.pdf}
+    \caption{The weekly count of second-generation thanks sent by treated and by control participants in the analysis sample, by Wikipedia language edition. The side-by-side bars allow direct comparison of thanking behavior between the two groups over the study period. The x-axis shows the start (Monday) of each week, and the y-axis shows the number of thanks in that week; each panel is one language community, with its own y-axis scale. \textbf{Note:} Because participants were recruited in rolling waves, calendar dates reflect recruitment timing, not treatment timing. Apparent temporal differences between groups in this figure should not be interpreted as onset-lag effects; see Table~\ref{table:second-gen-sent} for onset-lag comparisons that account for this design feature.}
+    \label{fig:treated-vs-control-thanks}
+\end{figure}
+
+\clearpage
+\begin{table}[ht]
+\centering
+\small
+\caption{Second-generation thanks \emph{sent} by treated and control participants in the analysis sample, by Wikipedia language edition. Because participants were recruited in rolling waves, we report the \emph{onset lag} rather than calendar dates: the median number of days from the start of the sender's outcome window to its first second-generation thank, with one observation per unique sender. Both members of a matched pair share the same window start: the date on which the volunteer application thanked the treated participant or, if the treated participant was never thanked, the date of random assignment. \textit{IQR} = interquartile range of the onset lag.}
+\label{table:second-gen-sent}
+\begin{tabular}{ll rrr rr}
+\toprule
+\textbf{Language} & \textbf{Group} & \textbf{Thanks} & \textbf{Unique Senders} & \textbf{Thanks/Sender} & \textbf{Onset Lag (d)} & \textbf{IQR (d)} \\
+\midrule
+<<second-gen-sent, echo=FALSE, results='asis'>>=
+for (l in c("ar", "de", "fa", "pl", "all")) {
+  for (s in c("treated", "control")) {
+    r <- sgs[sgs$lang == l & sgs$sender == s, ]
+    B <- if (l == "all") function(x) sprintf("\\textbf{%s}", x) else identity
+    L <- if (s == "control") "" else if (l == "all") B("Total") else lang.name[[l]]
+    vals <- c(n(r$thanks), n(r$senders), f(r$thanks.per.sender), f(r$onset.median, 0),
+              sprintf("[%s, %s]", f(r$onset.q25, 0), f(r$onset.q75, 0)))
+    cat(paste(c(L, B(if (s == "treated") "Treated" else "Control"), B(vals)), collapse = " & "), "\\\\\n")
+  }
+  if (l != "all") cat("\\addlinespace\n")
+}
+@
+\bottomrule
+\end{tabular}
+\end{table}
+
+\clearpage
+\begin{table}[ht]
+\centering
+\small
+\caption{Cross-tabulation of second-generation thanks \emph{received}, by Wikipedia language edition, sender group, and recipient status, in the analysis sample. Each language block contains three rows: thanks sent by treated participants, thanks sent by control participants, and an italic \emph{All} row totaling both. Columns classify each thank by its recipient: \textit{Treated Recip.}\ = treated participant; \textit{Control Recip.}\ = control participant; \textit{Other} = Wikipedia editor outside the analysis sample; \textit{Total} = row sum. The \textit{Unique Ctrl.\ Recip.}$^\dagger$ column is the key spillover measure: it counts the \emph{distinct} control participants who received a second-generation thank from a treated participant who had actually been thanked by a volunteer. Treated participants who were assigned to treatment but never thanked (because volunteers skipped them, the case expired unseen, or the account had been renamed) are excluded from this count. The column applies only to treated senders (``--'' in control-sender rows; blank in \emph{All} rows). The implications of this spillover for the ITT estimate are assessed in the Spillover Sensitivity Analysis section.}
+\label{table:second-gen-received}
+\begin{tabular}{ll rrrrr}
+\toprule
+\textbf{Language} & \textbf{Sender} & \textbf{Treated Recip.} & \textbf{Control Recip.} & \textbf{Unique Ctrl. Recip.}$^\dagger$ & \textbf{Other} & \textbf{Total} \\
+\midrule
+<<second-gen-received, echo=FALSE, results='asis'>>=
+I <- function(x) sprintf("\\textit{%s}", x)
+for (l in c("ar", "de", "fa", "pl", "all")) {
+  t1 <- sgr[sgr$lang == l & sgr$sender == "treated", ]; c0 <- sgr[sgr$lang == l & sgr$sender == "control", ]
+  B <- if (l == "all") function(x) sprintf("\\textbf{%s}", x) else identity
+  nm <- if (l == "all") B("Total") else lang.name[[l]]
+  cat(paste(c(nm, B(c("Treated", n(t1$to.treated), n(t1$to.control), n(t1$controls.reached), n(t1$to.other), n(t1$total)))), collapse = " & "), "\\\\\n")
+  cat(paste(c("", B(c("Control", n(c0$to.treated), n(c0$to.control), "--", n(c0$to.other), n(c0$total)))), collapse = " & "), "\\\\\n")
+  cat(paste(c("", B(I(c("All", n(t1$to.treated + c0$to.treated), n(t1$to.control + c0$to.control)))), "",
+              B(I(c(n(t1$to.other + c0$to.other), n(t1$total + c0$total))))), collapse = " & "), "\\\\\n")
+  if (l != "all") cat("\\addlinespace\n")
+}
+@
+\bottomrule
+\end{tabular}
+\end{table}
+
+\clearpage
+\begin{table}[ht]
+\centering
+\small
+\caption{Second-generation thanks and community context, by Wikipedia language edition. ``Active editors'' is the average monthly count of registered editors with at least five edits in the month, following the Wikimedia Foundation definition (\url{https://meta.wikimedia.org/wiki/Research:Active_editor}), over the seven months of the study period (August~2019 -- February~2020), from \url{https://stats.wikimedia.org}. ``Study participants'' is the number of participants in the analysis sample in each language (recruited over multiple waves, so this count may exceed the monthly active editor count). ``Unique senders'' and ``unique recipients'' count distinct individuals who sent or received at least one second-generation thank from a participant. ``Other recipients'' counts unique recipients outside the analysis sample. ``Recipients / sender'' is the mean number of distinct recipients per sender. ``Thanks / 1{,}000 active'' standardizes total second-generation thanks by community size.}
+\label{table:second-gen-community}
+\begin{tabular}{l rr rr r r r}
+\toprule
+\textbf{Language} & \textbf{Active Editors} & \textbf{Study Partic.} & \textbf{Unique Senders} & \textbf{Unique Recip.} & \textbf{Other Recip.} & \textbf{Recip./Sender} & \textbf{Thanks/1{,}000 Active} \\
+\midrule
+<<second-gen-community, echo=FALSE, results='asis'>>=
+for (l in c("ar", "de", "fa", "pl")) {
+  r <- com[com$lang == l, ]
+  cat(paste(c(lang.name[[l]], n(round(r$active.editors)), n(r$participants), n(r$senders), n(r$recipients),
+              n(r$other.recipients), f(r$recipients.per.sender), f(r$thanks.per.1000.active, 0)), collapse = " & "), "\\\\\n")
+}
+@
+\bottomrule
+\end{tabular}
+\end{table}
+
+\clearpage
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.9\linewidth]{figs/second.gen.received.by.group.pdf}
+    \caption{The weekly count of second-generation thanks \emph{received} by treated and by control participants in the analysis sample (from any participant), by Wikipedia language edition. In Persian Wikipedia, control participants received \Sexpr{sum(sgr$to.control[sgr$lang == 'fa'])} second-generation thanks compared with \Sexpr{sum(sgr$to.treated[sgr$lang == 'fa'])} for treated participants, and in Polish Wikipedia \Sexpr{sum(sgr$to.control[sgr$lang == 'pl'])} compared with \Sexpr{sum(sgr$to.treated[sgr$lang == 'pl'])}, although control participants were not targeted by the intervention (Table~\ref{table:second-gen-received}). The x-axis shows the start (Monday) of each week, and the y-axis shows the number of thanks in that week; each panel is one language community, with its own y-axis scale.}
+    \label{fig:received-by-group}
+\end{figure}
+
+\clearpage
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.9\linewidth]{figs/control.received.thanks.by.sender.pdf}
+    \caption{The weekly count of second-generation thanks \emph{received} by control participants in the analysis sample, by sender group (treated vs.\ control participant) and Wikipedia language edition. In Persian Wikipedia, \Sexpr{g(sgr, 'fa', 'treated', 'to.control')} of these thanks came from treated senders and \Sexpr{g(sgr, 'fa', 'control', 'to.control')} from control senders; in Polish Wikipedia, \Sexpr{g(sgr, 'pl', 'treated', 'to.control')} and \Sexpr{g(sgr, 'pl', 'control', 'to.control')} (Table~\ref{table:second-gen-received}). Thanks thus circulated back to control participants from both groups through the small active editing communities. The x-axis shows the start (Monday) of each week, and the y-axis shows the number of thanks in that week; each panel is one language community, with its own y-axis scale.}
+    \label{fig:control-received-by-sender}
+\end{figure}
+
+
+\clearpage
+\begin{table}[ht]
+\centering
+\small
+\caption{Second-generation thanks sending among control participants, comparing those who received at least one second-generation thank from a treated participant who had been thanked by a volunteer (``Exposed,'' $n = \Sexpr{n(ex$n[ex$group == "exposed"])}$) with those who did not (``Unexposed,'' $n = \Sexpr{n(ex$n[ex$group == "unexposed"])}$). ``Sent thanks'' is the number who sent at least one second-generation thank; ``Sending rate'' is that number divided by $N$. The ``All controls'' row pools both groups. The rate difference (\Sexpr{f(ex.rate("exposed"))}\% vs.\ \Sexpr{f(ex.rate("unexposed"))}\%) is consistent with a spillover pathway but should be interpreted cautiously: exposed controls are likely more active editors who would send thanks regardless of the exposure, so this comparison is correlational rather than causal.}
+\label{table:exposure-response}
+\begin{tabular}{l rrr}
+\toprule
+\textbf{Control group} & \textbf{$N$} & \textbf{Sent thanks} & \textbf{Sending rate} \\
+\midrule
+Unexposed & \Sexpr{n(ex$n[1])} & \Sexpr{n(ex$sent.any[1])} & \Sexpr{f(ex$pct.sent.any[1])}\% \\
+Exposed   & \Sexpr{n(ex$n[2])} & \Sexpr{n(ex$sent.any[2])} & \Sexpr{f(ex$pct.sent.any[2])}\% \\
+\midrule
+All controls & \Sexpr{n(ex$n[3])} & \Sexpr{n(ex$sent.any[3])} & \Sexpr{f(ex$pct.sent.any[3])}\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\clearpage
+\begin{table}[ht]
+\centering
+\small
+\caption{Sensitivity analysis comparing the standard and spillover-adjusted risk differences (RD) for second-generation thanks sending. Each row reports the share of participants who sent at least one second-generation thank (\textit{Treated rate} and \textit{Control rate}) and the resulting RD in percentage points (treated rate $-$ control rate). The \textit{Standard} row uses all \Sexpr{n(sp$control.n[1])} control participants. The \textit{Spillover-adjusted} row excludes the \Sexpr{n(sp$control.n[1] - sp$control.n[2])} exposed control participants (Table~\ref{table:exposure-response}), removing those most likely to have been indirectly affected by the treatment; the treated rate is identical in both rows because no treated participants are excluded. The spillover-adjusted RD of \Sexpr{f(sp.rd[2], 2)} percentage points is \Sexpr{f(sp.gain, 0)}\% larger than the standard RD of \Sexpr{f(sp.rd[1], 2)} percentage points, which is consistent with at most modest spillover attenuation of the standard ITT under the upper-bound assumption that exposed and unexposed controls had the same baseline thanking rate.}
+\label{table:purified-itt}
+\begin{tabular}{l r r r}
+\toprule
+\textbf{Estimate} & \textbf{Treated rate} & \textbf{Control rate ($N$)} & \textbf{RD (pp)} \\
+\midrule
+Standard & \Sexpr{f(sp$treated.pct[1], 2)}\% & \Sexpr{f(sp$control.pct[1], 2)}\% ($N = \Sexpr{n(sp$control.n[1])}$) & $+$\Sexpr{f(sp.rd[1], 2)} \\
+Spillover-adjusted & \Sexpr{f(sp$treated.pct[2], 2)}\% & \Sexpr{f(sp$control.pct[2], 2)}\% ($N = \Sexpr{n(sp$control.n[2])}$) & $+$\Sexpr{f(sp.rd[2], 2)} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\FloatBarrier
+
+\bibliography{references}
+
+\end{document}
